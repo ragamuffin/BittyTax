@@ -79,6 +79,12 @@ def _create_arg_parser(version_str: str) -> argparse.ArgumentParser:
         help="specify tax rules to use, default: UK_INDIVIDUAL",
     )
     parser.add_argument(
+        "--wallet-year",
+        dest="wallet_year",
+        action="store_true",
+        help="show wallet balances as of the end of the tax year specified with -ty",
+    )
+    parser.add_argument(
         "--audit",
         dest="audit_only",
         action="store_true",
@@ -140,6 +146,9 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
     except KeyError as e:
         raise RuntimeError(f"Unrecognised args.tax_rules: {args.tax_rules}") from e
 
+    if args.wallet_year and not args.tax_year:
+        parser.exit(message=f"{ERROR} --wallet-year requires -ty <year>\n")
+
     if args.tax_rules in TAX_RULES_UK_COMPANY:
         config.start_of_year_month = TAX_RULES_UK_COMPANY.index(args.tax_rules) + 1
         config.start_of_year_day = 1
@@ -155,7 +164,10 @@ def _run(parser: argparse.ArgumentParser, args: argparse.Namespace) -> None:
         _do_export(transaction_records)
         parser.exit()
 
-    audit = AuditRecords(transaction_records)
+    snapshot_date = (
+        config.get_tax_year_end(args.tax_year) if args.wallet_year else None
+    )
+    audit = AuditRecords(transaction_records, snapshot_date)
 
     if args.audit_only:
         if audit.audit_log:
